@@ -2,11 +2,7 @@ name: Publish to GitHub Packages
 
 on:
   release:
-    types: [created]
-  push:
-    tags:
-      - '*.*.*'
-
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -35,8 +31,8 @@ jobs:
       uses: gradle/actions/setup-gradle@v6
 
     - name: Publish to GitHub Packages
-      run: ./gradlew publish
+      run: ./gradlew --no-daemon publish
       env:
         GH_USERNAME: ${{ github.repository_owner }}
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        VERSION_TO_PUBLISH: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+        VERSION_TO_PUBLISH: ${{ github.event.release.tag_name || inputs.version }}

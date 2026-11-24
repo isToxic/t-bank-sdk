@@ -9,6 +9,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет независимость REST-слоя от gRPC: контекст с REST-автоконфигурациями
+ * стартует и регистрирует {@code tinkoffApiClient}, даже когда автоконфигурации
+ * gRPC-клиентов не подключены.
+ */
 class GrpcAutoConfigIsolationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

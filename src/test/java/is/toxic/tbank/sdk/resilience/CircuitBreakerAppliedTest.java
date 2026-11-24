@@ -2,6 +2,7 @@ package is.toxic.tbank.sdk.resilience;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import is.toxic.tbank.sdk.rest.TinkoffApiConfig;
 import is.toxic.tbank.sdk.rest.TinkoffRestClientConfig;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,11 @@ import java.util.Map;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что circuit breaker из {@code TinkoffCircuitBreakers} — тот же экземпляр,
+ * что и в {@code CircuitBreakerRegistry} по ключу {@code tinkoff-instruments}, и что
+ * он построен со значениями по умолчанию (порог 50%, минимум 10 вызовов, окно 20).
+ */
 class CircuitBreakerAppliedTest {
 
     private WireMockServer wireMockServer;
@@ -46,13 +52,19 @@ class CircuitBreakerAppliedTest {
                 );
 
         contextRunner.run(context -> {
-            @SuppressWarnings("unchecked")
-            Map<String, CircuitBreaker> cbs = context.getBean("tinkoffServiceCircuitBreakers", Map.class);
-            CircuitBreaker cb = cbs.get("instruments");
+            TinkoffCircuitBreakers circuitBreakers = context.getBean(TinkoffCircuitBreakers.class);
+            CircuitBreaker cb = circuitBreakers.get("instruments");
             assertThat(cb).isNotNull();
-            assertThat(cb.getCircuitBreakerConfig().getFailureRateThreshold()).isEqualTo(50f);
-            assertThat(cb.getCircuitBreakerConfig().getMinimumNumberOfCalls()).isEqualTo(10);
-            assertThat(cb.getCircuitBreakerConfig().getSlidingWindowSize()).isEqualTo(20);
+
+            CircuitBreakerRegistry registry = context.getBean(CircuitBreakerRegistry.class);
+            // CircuitBreaker из контейнера должен совпадать с CircuitBreaker из registry по ключу
+            assertThat(registry.circuitBreaker(TinkoffResilience4jConfig.registryKey("instruments")))
+                    .isSameAs(cb);
+
+            var config = cb.getCircuitBreakerConfig();
+            assertThat(config.getFailureRateThreshold()).isEqualTo(50f);
+            assertThat(config.getMinimumNumberOfCalls()).isEqualTo(10);
+            assertThat(config.getSlidingWindowSize()).isEqualTo(20);
         });
     }
 }

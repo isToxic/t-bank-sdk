@@ -13,6 +13,12 @@ import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет инфраструктуру {@code TinkoffRestClientConfig}: бины
+ * {@code tinkoffRestClient}, {@code tinkoffHttpClient},
+ * {@code tinkoffClientHttpRequestFactory}, {@code tinkoffRequestConfig} и пул
+ * соединений, а также работоспособность конфигурации без resilience-слоя.
+ */
 class TinkoffRestClientConfigTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
@@ -20,6 +26,9 @@ class TinkoffRestClientConfigTest {
                     TinkoffRestClientConfig.class,
                     TinkoffResilience4jConfig.class
             ));
+
+    private final ApplicationContextRunner withoutResilienceRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(TinkoffRestClientConfig.class));
 
     @Test
     void createsRestClientInfrastructure() {
@@ -34,6 +43,14 @@ class TinkoffRestClientConfigTest {
             assertThat(context).getBean("tinkoffRequestConfig").isInstanceOf(RequestConfig.class);
             assertThat(context).hasBean("tinkoffPoolingHttpClientConnectionManager");
             assertThat(context).getBean("tinkoffPoolingHttpClientConnectionManager").isInstanceOf(PoolingHttpClientConnectionManager.class);
+        });
+    }
+
+    @Test
+    void createsRestClientWithoutResilienceAutoConfiguration() {
+        withoutResilienceRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).getBean("tinkoffRestClient").isInstanceOf(RestClient.class);
         });
     }
 }

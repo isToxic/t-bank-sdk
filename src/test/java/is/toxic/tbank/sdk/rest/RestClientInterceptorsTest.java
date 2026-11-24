@@ -16,6 +16,10 @@ import org.springframework.web.client.RestClient;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что {@code tinkoffRestClient} и {@code ResilienceClientHttpRequestInterceptor}
+ * зарегистрированы в контексте, а {@code ApiClient} и API-бины используют этот клиент.
+ */
 class RestClientInterceptorsTest {
 
     private WireMockServer wireMockServer;

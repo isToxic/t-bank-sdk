@@ -11,6 +11,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что REST-автоконфигурации регистрируют {@code ApiClient} и API-бины
+ * всех сервисов INVEST API: instruments, marketdata, stoporders, operations,
+ * signal, orders, sandbox и users.
+ */
 class TinkoffRestAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

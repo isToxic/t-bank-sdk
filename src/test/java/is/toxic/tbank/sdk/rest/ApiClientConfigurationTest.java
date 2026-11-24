@@ -16,6 +16,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что {@code ApiClient} получает базовый адрес из свойства
+ * {@code platforms.t-bank.url}, токен — из {@code platforms.t-bank.token},
+ * и что API-бин {@code InstrumentsServiceApi} создаётся.
+ */
 class ApiClientConfigurationTest {
 
     private WireMockServer wireMockServer;
@@ -57,7 +62,7 @@ class ApiClientConfigurationTest {
             ApiClient apiClient = context.getBean(ApiClient.class);
             assertThat(apiClient.getBasePath()).isEqualTo("http://localhost:" + wireMockServer.port());
             TinkoffProperties props = context.getBean(TinkoffProperties.class);
-            assertThat(props.token()).isEqualTo("test-bearer-token");
+            assertThat(props.getToken()).isEqualTo("test-bearer-token");
             assertThat(context.getBean(InstrumentsServiceApi.class)).isNotNull();
         });
     }

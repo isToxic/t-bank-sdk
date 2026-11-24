@@ -11,7 +11,10 @@ plugins {
 
 
 group = "com.github.isToxic"
-version = System.getenv("VERSION_TO_PUBLISH") ?: project.findProperty("version") as String? ?: "1.0.0"
+version = System.getenv("VERSION_TO_PUBLISH")
+    ?: (project.findProperty("version") as String?)
+        ?.takeIf { it.isNotBlank() && it != "unspecified" }
+    ?: "0.0.0-SNAPSHOT"
 
 repositories {
     gradlePluginPortal()
@@ -33,6 +36,8 @@ configurations {
 dependencies {
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
+    // Генерирует spring-configuration-metadata.json для @ConfigurationProperties SDK
+    annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
 
     api(libs.jakarta.annotation.api)
     api(libs.jackson.databind.nullable)
@@ -45,8 +50,10 @@ dependencies {
 
     api(libs.resilience4j.circuitbreaker)
     api(libs.resilience4j.ratelimiter)
+    api(libs.resilience4j.micrometer)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-actuator")
     testImplementation("org.wiremock:wiremock-standalone:3.9.1")
     testImplementation("io.grpc:grpc-inprocess:1.68.1")
 }

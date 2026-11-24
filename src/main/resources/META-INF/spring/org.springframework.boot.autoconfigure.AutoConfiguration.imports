@@ -1,6 +1,7 @@
 is.toxic.tbank.sdk.rest.TinkoffApiConfig
 is.toxic.tbank.sdk.rest.TinkoffRestClientConfig
 is.toxic.tbank.sdk.resilience.TinkoffResilience4jConfig
+is.toxic.tbank.sdk.resilience.TinkoffResilienceMetricsAutoConfiguration
 is.toxic.tbank.sdk.proto.UsersServiceGrpcClientsConfig
 is.toxic.tbank.sdk.proto.OperationsStreamServiceGrpcClientsConfig
 is.toxic.tbank.sdk.proto.InstrumentsServiceGrpcClientsConfig

@@ -14,6 +14,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что при ответах сервиса с ошибкой (HTTP 500) контекст SDK не ломается:
+ * бины REST-слоя остаются работоспособными, а обработка ошибок остаётся на стороне
+ * вызывающего кода.
+ */
 class RestErrorHandlingTest {
 
     private WireMockServer wireMockServer;

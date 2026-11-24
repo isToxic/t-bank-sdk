@@ -9,14 +9,48 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет слияние пользовательских значений с дефолтными: частичное
+ * переопределение сервиса, отдельного поля или отображения путей не должно
+ * сбрасывать остальные значения.
+ */
 class TinkoffResiliencePropertiesMergeTest {
 
     @Test
-    void partialOverrideKeepsOthers() {
-        Map<String, ServiceResilienceProperties> services = new LinkedHashMap<>();
-        services.put("instruments", new ServiceResilienceProperties(200, 1, 5, 50f, 10, 30, 20));
-        TinkoffResilienceProperties props = new TinkoffResilienceProperties(services, null);
-        assertThat(props.services().get("instruments").rateLimiterLimitForPeriod()).isEqualTo(200);
-        assertThat(props.pathMapping()).isNotEmpty();
+    void partialOverrideKeepsOtherServices() {
+        TinkoffResilienceProperties props = new TinkoffResilienceProperties();
+
+        Map<String, ServiceResilienceProperties> override = new LinkedHashMap<>();
+        override.put("instruments", ServiceResilienceProperties.withLimitForPeriod(200));
+        props.setServices(override);
+
+        assertThat(props.getServices().get("instruments").getRateLimiter().getLimitForPeriod()).isEqualTo(200);
+        assertThat(props.getServices()).containsKeys("users", "orders", "marketdata");
+        assertThat(props.getServices().get("users").getRateLimiter().getLimitForPeriod())
+                .isEqualTo(TinkoffResilienceProperties.USERS_LIMIT_FOR_PERIOD);
+        assertThat(props.getPathMapping()).isNotEmpty();
+    }
+
+    @Test
+    void partialFieldOverrideKeepsNeighbourFields() {
+        TinkoffResilienceProperties props = new TinkoffResilienceProperties();
+        props.getServices().get("instruments").getRateLimiter().setLimitForPeriod(200);
+
+        assertThat(props.getServices().get("instruments").getRateLimiter().getLimitForPeriod()).isEqualTo(200);
+        assertThat(props.getServices().get("instruments").getRateLimiter().getLimitRefreshPeriodMinutes()).isEqualTo(1);
+        assertThat(props.getServices().get("instruments").getRateLimiter().getTimeoutSeconds()).isEqualTo(5);
+        assertThat(props.getServices().get("instruments").getCircuitBreaker().getMinimumNumberOfCalls()).isEqualTo(10);
+    }
+
+    @Test
+    void customPathMappingMergesWithDefaults() {
+        TinkoffResilienceProperties props = new TinkoffResilienceProperties();
+
+        Map<String, String> override = new LinkedHashMap<>();
+        override.put("/custom", "custom-service");
+        props.setPathMapping(override);
+
+        assertThat(props.getPathMapping()).containsEntry("/custom", "custom-service");
+        assertThat(props.getPathMapping()).containsEntry("/instruments", "instruments");
     }
 }

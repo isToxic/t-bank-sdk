@@ -6,6 +6,10 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что конфигурации gRPC-клиентов из пакета {@code is.toxic.tbank.sdk.proto}
+ * загружаются все вместе и не конфликтуют при общем канале {@code t-bank}.
+ */
 class GrpcClientsBeansTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

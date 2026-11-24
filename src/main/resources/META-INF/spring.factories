@@ -1,0 +1,3 @@
+# Default gRPC channel target for INVEST API (derived from platforms.t-bank.mode / platforms.t-bank.url).
+org.springframework.boot.EnvironmentPostProcessor=\
+is.toxic.tbank.sdk.config.TinkoffGrpcChannelDefaultsPostProcessor

@@ -10,6 +10,11 @@ import is.toxic.tbank.sdk.resilience.TinkoffResilience4jConfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Смоук-тест связки автоконфигураций SDK: {@code TinkoffRestClientConfig},
+ * {@code TinkoffResilience4jConfig} и {@code TinkoffApiConfig} формируют контекст
+ * без ошибок и регистрируют бин {@code tinkoffApiClient}.
+ */
 class TinkoffAutoConfigurationSmokeTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

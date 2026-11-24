@@ -4,15 +4,16 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![gRPC](https://img.shields.io/badge/gRPC-1.83.x-blue.svg)](https://grpc.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
+[![](https://jitpack.io/v/isToxic/t-bank-sdk.svg)](https://jitpack.io/#isToxic/t-bank-sdk)
 
-Готовый к использованию SDK для **T-Bank Invest API**. Библиотека объединяет **gRPC-** и **REST-клиенты**, сгенерированные из официальных контрактов `.proto` и `OpenAPI`, и предоставляет их как Spring-бины через механизм авто-конфигурации.
+Готовый к использованию SDK для **TINKOFF INVEST API**. Библиотека объединяет **gRPC-** и **REST-клиенты**, сгенерированные из официальных контрактов `.proto` и `OpenAPI`, и предоставляет их как Spring-бины через механизм авто-конфигурации.
 
 ## 🚀 Возможности
 
 SDK автоматически:
 
-1. Генерирует gRPC-стабы всех сервисов T-Bank Invest API (Instruments, MarketData, Orders, Operations, Sandbox, StopOrders, Users, а также stream-сервисы)
-2. Генерирует REST-клиенты из OpenAPI-спецификации T-Bank (`tinkoff-swagger.yaml`)
+1. Генерирует gRPC-стабы всех сервисов TINKOFF INVEST API (Instruments, MarketData, Orders, Operations, Sandbox, StopOrders, Users, а также stream-сервисы)
+2. Генерирует REST-клиенты из OpenAPI-спецификации TINKOFF INVEST API (`tinkoff-swagger.yaml`)
 3. Регистрирует все стабы и API-клиенты как Spring-бины через `@AutoConfiguration`
 4. Настраивает gRPC-каналы и HTTP-клиент (Apache HttpClient 5) с оптимальными пулами соединений и таймаутами
 5. Позволяет независимо включать и отключать gRPC- и REST-части
@@ -38,10 +39,10 @@ SDK автоматически:
 ### 2. Добавление зависимости
 
     dependencies {
-        implementation("com.github.isToxic:t-bank-sdk:1.0.0")
+        implementation("com.github.isToxic:t-bank-sdk:1.0.1")
     }
 
-Все необходимые транзитивные зависимости (`spring-boot-starter-grpc-client`, `spring-boot-starter-web`, `httpclient5`, `protobuf-java`, `grpc-*`, `jackson-datatype-jsr310`, `jackson-databind-nullable`, `jakarta.annotation-api`, `resilience4j-circuitbreaker`, `resilience4j-ratelimiter`) подтягиваются автоматически.
+Все необходимые транзитивные зависимости (`spring-boot-starter-grpc-client`, `spring-boot-starter-web`, `httpclient5`, `protobuf-java`, `grpc-*`, `jackson-datatype-jsr310`, `jackson-databind-nullable`, `jakarta.annotation-api`, `resilience4j-circuitbreaker`, `resilience4j-ratelimiter`, `resilience4j-micrometer`) подтягиваются автоматически.
 
 ## ⚙️ Настройка
 
@@ -51,28 +52,65 @@ SDK автоматически:
 
     platforms:
       t-bank:
-        url: https://invest-public-api.tinkoff.ru/rest   # REST endpoint
-        token: ${TINKOFF_TOKEN}                          # Bearer-токен
+        token: ${T_BANK_TOKEN}   # Bearer-токен (обязателен)
+        mode: prod               # prod (по умолчанию) или sandbox
 
-    spring:
-      grpc:
-        client:
-          channel:
-            t-bank:
-              target: static://invest-public-api.tinkoff.ru:443
+Токен обязателен, а адрес сервиса можно не указывать: по умолчанию SDK работает с боевым контуром `prod`.
 
 #### Контракт REST-свойств
 
-Свойства `platforms.t-bank.url` и `platforms.t-bank.token` читаются через `@ConfigurationProperties` в классе `TinkoffProperties` (prefix = `platforms.t-bank`). Это даёт IDE-подсказки и явно документирует контракт:
+Свойства `platforms.t-bank.mode`, `platforms.t-bank.url` и `platforms.t-bank.token` читаются через `@ConfigurationProperties` в классе `TinkoffProperties` (prefix = `platforms.t-bank`). Это даёт IDE-подсказки и явно документирует контракт:
 
-| Свойство              | Тип   | Описание                          |
-| --------------------- | ----- | --------------------------------- |
-| `platforms.t-bank.url`    | `String` | Базовый URL REST-эндпоинта T-Bank |
-| `platforms.t-bank.token`  | `String` | Bearer-токен (инжектируется в `ApiClient`) |
+| Свойство                 | Тип      | Описание                                                              |
+| ------------------------ | -------- | --------------------------------------------------------------------- |
+| `platforms.t-bank.mode`  | `TinkoffMode` | Режим: `PROD` (по умолчанию) или `SANDBOX`; в конфигурации допускается любой регистр, пустое значение = `PROD` |
+| `platforms.t-bank.url`   | `String` | Собственный базовый URL REST-эндпоинта; если задан, `mode` игнорируется |
+| `platforms.t-bank.token` | `String` | Bearer-токен (инжектируется в `ApiClient`)                             |
+
+Адреса режимов фиксированы:
+
+| Режим     | REST-адрес                                          | gRPC-адрес                                 |
+| --------- | --------------------------------------------------- | ------------------------------------------ |
+| `prod`    | `https://invest-public-api.tinkoff.ru/rest`         | `invest-public-api.tinkoff.ru:443`         |
+| `sandbox` | `https://sandbox-invest-public-api.tinkoff.ru/rest` | `sandbox-invest-public-api.tinkoff.ru:443` |
+
+#### Приоритет источников адреса
+
+Эффективный адрес сервиса определяется в таком порядке (сверху вниз — от высшего приоритета к низшему):
+
+1. Явный gRPC-таргет `spring.grpc.client.channel.t-bank.target` — относится только к gRPC и всегда переопределяет остальные источники.
+2. `platforms.t-bank.url` — собственный адрес: используется для REST без изменений и по нему выводится gRPC-адрес (`host:port`).
+3. `platforms.t-bank.mode` — `prod` или `sandbox`: задаёт адреса обоих транспортов.
+4. Значение по умолчанию — режим `prod`.
+
+Программная настройка (`TinkoffProperties.builder()`, конструкторы и сеттеры) подчиняется тому же правилу: непустой `url` переопределяет `mode`.
+
+    // режим по умолчанию (prod) + токен
+    TinkoffProperties props = new TinkoffProperties("t-bank-token");
+
+    // явный режим
+    TinkoffProperties props = new TinkoffProperties(TinkoffMode.SANDBOX, "t-bank-token");
+
+    // собственный адрес через builder
+    TinkoffProperties props = TinkoffProperties.builder()
+        .url("https://gateway.example.com/invest")
+        .token("t-bank-token")
+        .build();
+
+Конструктор `TinkoffProperties(String url, String token)` и константа `TinkoffProperties.DEFAULT_URL` сохранены для обратной совместимости; вместо `DEFAULT_URL` предпочтительны `TinkoffMode.PROD.restBaseUrl()` и `TinkoffMode.SANDBOX.restBaseUrl()`.
+
+Нормализация и валидация `platforms.t-bank.url`:
+
+- обрамляющие пробелы и закрывающие слэши отбрасываются, остальная часть адреса сохраняется ровно в заданном виде;
+- схема обязана быть `http` или `https`, хост — корректным DNS-именем или IPv6-литералом, порт — числом в диапазоне `0..65535`;
+- пустое или пробельное значение трактуется как «адрес не задан», поэтому применяется `mode`;
+- некорректное значение приводит к ошибке старта с полным именем свойства в сообщении, например `platforms.t-bank.url must be an absolute URL with scheme http or https, but was 'invest-public-api.tinkoff.ru/rest' (missing scheme)`.
+
+> **Важно:** `platforms.t-bank.token` обязателен. SDK проверяет его на старте (fail-fast в `TinkoffProperties.validate()`), поэтому при пустом или отсутствующем токене приложение не запустится с сообщением `platforms.t-bank.token must be configured (non-blank)`, а не упадёт при первом запросе к API. Храните токен в переменных окружения или секретном хранилище, но не в репозитории.
 
 #### Контракт gRPC-канала
 
-Все gRPC-конфиги используют `@ImportGrpcClients(target = "t-bank", ...)`. Это означает, что потребитель должен настроить канал с именем `t-bank`:
+Все gRPC-конфиги используют `@ImportGrpcClients(target = "t-bank", ...)`. Канал с именем `t-bank` настраивается автоматически по `platforms.t-bank.mode` (или `platforms.t-bank.url`), поэтому вручную указывать его не нужно. При необходимости адрес задаётся явно — такое значение имеет наивысший приоритет:
 
     spring:
       grpc:
@@ -85,15 +123,29 @@ SDK автоматически:
 - `t-bank` — имя канала, которое используется как `target` в `@ImportGrpcClients`
 - `target` — адрес gRPC-сервера (формат Spring Cloud gRPC `static://host:port`)
 
+Значение по умолчанию регистрируется `EnvironmentPostProcessor` как источник свойств с наименьшим приоритетом, поэтому любое явное свойство потребителя его переопределяет.
+
 ### Отключение отдельных частей
 
-Чтобы использовать только REST или только gRPC, отключите соответствующие автоконфигурации через Spring Boot `spring.config.import` или явно исключите пакеты `is.toxic.tbank.sdk.rest` / `is.toxic.tbank.sdk.proto` из сканирования компонентов.
+SDK подключается исключительно через механизм auto-configuration, поэтому части отключаются стандартным свойством Spring Boot `spring.autoconfigure.exclude`:
+
+    spring:
+      autoconfigure:
+        exclude:
+          - is.toxic.tbank.sdk.rest.TinkoffApiConfig          # REST API-клиенты
+          - is.toxic.tbank.sdk.rest.TinkoffRestClientConfig   # RestClient (нужен для REST)
+          - is.toxic.tbank.sdk.resilience.TinkoffResilience4jConfig
+          - is.toxic.tbank.sdk.resilience.TinkoffResilienceMetricsAutoConfiguration
+
+Доступны для исключения все 14 конфигураций из [`AutoConfiguration.imports`](src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports): две REST (`TinkoffApiConfig`, `TinkoffRestClientConfig`), две resilience (`TinkoffResilience4jConfig`, `TinkoffResilienceMetricsAutoConfiguration`) и 10 конфигураций gRPC-клиентов `is.toxic.tbank.sdk.proto.*GrpcClientsConfig` — их можно исключать по одной, если конкретный сервис не используется.
+
+> **Важно:** при исключении `TinkoffResilience4jConfig` `RestClient` собирается без retry / rate-limit / circuit-breaker, а свойства `platforms.t-bank.resilience.*` перестают применяться.
 
 ### Рубильники (Resilience4j)
 
 SDK включает **Circuit Breaker** и **Rate Limiter** на основе [Resilience4j](https://resilience4j.readme.io/), которые применяются ко всем REST-вызовам `ApiClient` автоматически через `ClientHttpRequestInterceptor`.
 
-#### Официальные лимиты T-Bank Invest API
+#### Официальные лимиты TINKOFF INVEST API
 
 Лимиты зависят от грейда пользователя (определяется по количеству и проценту исполнения заявок за 30 дней). Полная таблица: [tinkoff.github.io/investAPI/limits](https://tinkoff.github.io/investAPI/limits/).
 
@@ -115,9 +167,9 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
 
 #### Настройка по умолчанию
 
-По умолчанию SDK использует значения, соответствующие официальным REST-лимитам T-Bank (запросов/мин) и порогу срабатывания circuit breaker 50% ошибок:
+По умолчанию SDK использует значения, соответствующие официальным REST-лимитам TINKOFF INVEST API (запросов/мин) и порогу срабатывания circuit breaker 50% ошибок:
 
-| Сервис      | Лимит REST (запросов/мин) | Circuit Breaker (50% ошибок, минимум 10 вызовов, окно 30 с) |
+| Сервис      | Лимит REST (запросов/мин) | Circuit Breaker (порог 50% ошибок, минимум 10 вызовов, `open state` 30 с, скользящее окно 20 вызовов) |
 | ----------- | ------------------------- | ------------------------------------------------------------ |
 | instruments | 100                       | 50% / 10 / 30 с / окно 20                                   |
 | users       | 50                        | 50% / 10 / 30 с / окно 20                                   |
@@ -130,34 +182,27 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
 
 #### Кастомизация
 
-Лимиты настраивать можно под каждый сервис отдельно через `platforms.t-bank.resilience.services.<name>.*`. Значения, переданные пользователем, перекрывают дефолтные:
+Лимиты настраиваются под каждый сервис отдельно через `platforms.t-bank.resilience.services.<name>.*`. Карта `services` **мерджится с дефолтами**: достаточно указать только нужные сервисы и только нужные поля — остальные значения останутся дефолтными. Некорректные значения приводят к ошибке старта с указанием полного пути свойства (например `platforms.t-bank.resilience.services.instruments.rate-limiter.limit-for-period must be positive, but was 0`).
 
     platforms:
       t-bank:
         url: https://invest-public-api.tinkoff.ru/rest
-        token: ${TINKOFF_TOKEN}
+        token: ${T_BANK_TOKEN}
         resilience:
           services:
             instruments:
-              rateLimiter:
-                limitForPeriod: 200          # под грейд 2 для Instruments
-                limitRefreshPeriodMinutes: 1
-                timeoutSeconds: 5
-              circuitBreaker:
-                failureRateThreshold: 50.0
-                minimumNumberOfCalls: 10
-                waitDurationInSeconds: 30
-                slidingWindowSize: 20
+              rate-limiter:
+                limit-for-period: 200              # под грейд 2 для Instruments
+                limit-refresh-period-minutes: 1
+                timeout-seconds: 5
+              circuit-breaker:
+                failure-rate-threshold: 50.0
+                minimum-number-of-calls: 10
+                wait-duration-in-seconds: 30
+                sliding-window-size: 20
             orders:
-              rateLimiter:
-                limitForPeriod: 150          # под postOrder
-                limitRefreshPeriodMinutes: 1
-                timeoutSeconds: 5
-              circuitBreaker:
-                failureRateThreshold: 50.0
-                minimumNumberOfCalls: 10
-                waitDurationInSeconds: 30
-                slidingWindowSize: 20
+              rate-limiter:
+                limit-for-period: 150              # под postOrder
 
 #### Mapping URL → сервис
 
@@ -174,24 +219,26 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
 | `/stoporders`  | stoporders  |
 | `/signal`      | signal      |
 
-Настройку можно изменить через `platforms.t-bank.resilience.pathMapping`:
+Каноническое имя свойства — `platforms.t-bank.resilience.path-mapping`; карта мерджится с дефолтной, поэтому достаточно указать только новые префиксы:
 
     platforms:
       t-bank:
         resilience:
-          pathMapping:
+          path-mapping:
             "/custom/instruments": "instruments"
+
+Запросы, путь которых не совпал ни с одним префиксом, выполняются без retry / rate-limit / circuit-breaker.
 
 #### Использование в коде
 
-Бины `CircuitBreaker` и `RateLimiter` для каждого сервиса зарегистрированы как Spring-бины (в виде `Map<String, CircuitBreaker>` и `Map<String, RateLimiter>`) и могут быть внедрены в любой компонент. Применяются автоматически ко всем REST-вызовам `ApiClient`, но при необходимости можно использовать и вручную:
+Компоненты resilience применяются автоматически ко всем REST-вызовам `ApiClient` через `ClientHttpRequestInterceptor`. При необходимости их можно использовать вручную: circuit breaker'ы и rate limiter'ы доступны через типизированные контейнеры [`TinkoffCircuitBreakers`](src/main/java/is/toxic/tbank/sdk/resilience/TinkoffCircuitBreakers.java) и [`TinkoffRateLimiters`](src/main/java/is/toxic/tbank/sdk/resilience/TinkoffRateLimiters.java), где ключ — имя сервиса:
 
     @Service
     @RequiredArgsConstructor
     public class InstrumentsFacade {
 
-        private final Map<String, CircuitBreaker> circuitBreakers;
-        private final Map<String, RateLimiter> rateLimiters;
+        private final TinkoffCircuitBreakers circuitBreakers;
+        private final TinkoffRateLimiters rateLimiters;
         private final InstrumentsServiceApi instrumentsServiceApi;
 
         public BondsResponse getBonds() {
@@ -206,6 +253,36 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
             return supplier.get();
         }
     }
+
+### Мониторинг и метрики
+
+SDK экспортирует метрики resilience-компонентов в Micrometer через [`TinkoffResilienceMetricsAutoConfiguration`](src/main/java/is/toxic/tbank/sdk/resilience/TinkoffResilienceMetricsAutoConfiguration.java). Сама библиотека actuator не требует: конфигурация активна только при наличии `MeterRegistry` в classpath. Для получения метрик добавьте стартеры в приложение:
+
+**Prometheus:**
+```kotlin
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("io.micrometer:micrometer-registry-prometheus")
+}
+```
+
+**Доступные метрики** (имена соответствуют соглашению `resilience4j-micrometer`):
+
+| Метрика | Тип | Теги | Описание |
+|---------|-----|------|----------|
+| `resilience4j.circuitbreaker.calls` | Timer | `name`, `kind=successful\|failed\|ignored` | Число и длительность вызовов |
+| `resilience4j.circuitbreaker.not.permitted.calls` | Counter | `name`, `kind=not_permitted` | Вызовы, отклонённые открытым рубильником |
+| `resilience4j.circuitbreaker.state` | Gauge | `name`, `state=closed\|open\|half_open\|...` | `1` у активного состояния, иначе `0` |
+| `resilience4j.circuitbreaker.buffered.calls` | Gauge | `name`, `kind=failed\|successful` | Вызовы в sliding window |
+| `resilience4j.circuitbreaker.slow.calls` | Gauge | `name`, `kind=failed\|successful` | Медленные вызовы |
+| `resilience4j.circuitbreaker.failure.rate` | Gauge | `name` | Доля неудачных вызовов, % |
+| `resilience4j.circuitbreaker.slow.call.rate` | Gauge | `name` | Доля медленных вызовов, % |
+| `resilience4j.ratelimiter.available.permissions` | Gauge | `name` | Оставшиеся разрешения в текущем периоде |
+| `resilience4j.ratelimiter.waiting_threads` | Gauge | `name` | Потоки, ожидающие разрешения |
+
+Тег `name` равен `tinkoff-<service>` (значение формирует `TinkoffResilience4jConfig.registryKey`), например `tinkoff-instruments`. Пример запроса: `/actuator/metrics/resilience4j.circuitbreaker.calls?tag=name:tinkoff-instruments`; в Prometheus-формате метрики доступны на `/actuator/prometheus`.
+
+> **Примечание:** если `MeterRegistry` отсутствует, метрики не регистрируются, но контекст стартует корректно и retry / rate-limit / circuit-breaker продолжают работать.
 
 ## 💡 Примеры использования
 
@@ -243,7 +320,7 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
 
 ### REST — OpenAPI-клиент
 
-Каждый сервис T-Bank доступен как отдельный Spring-бин:
+Каждый сервис TINKOFF INVEST API доступен как отдельный Spring-бин:
 
     @Service
     @RequiredArgsConstructor
@@ -271,13 +348,19 @@ SDK включает **Circuit Breaker** и **Rate Limiter** на основе [
 
     ./gradlew clean build
 
-Публикация в GitHub Packages:
+Сборка и тесты выполняются в CI: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) запускает `./gradlew build` на JDK 25 при push в `main`/`master`/`develop` и для pull request'ов; при падении сборки отчёты тестов выгружаются как артефакты.
 
-    ./gradlew publish -PGH_USERNAME=<user> -PGH_TOKEN=<token>
+Публикация в GitHub Packages (`https://maven.pkg.github.com/isToxic/t-bank-sdk`). Учётные данные читаются из свойств Gradle `gpr.user` / `gpr.token` либо из переменных окружения `GH_USERNAME` / `GH_TOKEN`:
 
-Версия управляется в `libs.versions.toml`. Для публикации из CI рекомендуется передавать её явно:
+    # вариант 1: свойства Gradle
+    ./gradlew publish -Pgpr.user=<user> -Pgpr.token=<token>
 
-    ./gradlew publish -Pversion=$GITHUB_REF_NAME
+    # вариант 2: переменные окружения
+    GH_USERNAME=<user> GH_TOKEN=<token> ./gradlew publish
+
+Версия определяется в порядке приоритета: переменная окружения `VERSION_TO_PUBLISH` → свойство `-Pversion` → `0.0.0-SNAPSHOT`. В CI ([`.github/workflows/gradle-publish.yml`](.github/workflows/gradle-publish.yml)) публикация запускается событием `release: published` (или вручную через `workflow_dispatch`), а версия берётся из тега релиза и передаётся через `VERSION_TO_PUBLISH`.
+
+Локальный `gradle.properties` с `gpr.user` / `gpr.token` включён в `.gitignore` и не должен попадать в репозиторий.
 
 ## 📄 Лицензия
 

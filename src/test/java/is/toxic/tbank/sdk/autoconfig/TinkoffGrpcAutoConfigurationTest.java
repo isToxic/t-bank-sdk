@@ -7,6 +7,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Проверяет, что все десять автоконфигураций gRPC-клиентов из пакета
+ * {@code is.toxic.tbank.sdk.proto} загружаются в один контекст без ошибок при
+ * явно заданном адресе канала {@code t-bank}.
+ */
 class TinkoffGrpcAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()

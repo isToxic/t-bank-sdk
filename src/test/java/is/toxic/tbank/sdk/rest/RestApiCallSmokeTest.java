@@ -14,6 +14,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * Smoke-тест REST-слоя: в контексте с WireMock и REST-автоконфигурациями SDK
+ * создаёт API-бин {@code InstrumentsServiceApi}, готовый к вызовам сервиса инструментов.
+ */
 class RestApiCallSmokeTest {
 
     private WireMockServer wireMockServer;
