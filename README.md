@@ -284,6 +284,121 @@ dependencies {
 
 > **Примечание:** если `MeterRegistry` отсутствует, метрики не регистрируются, но контекст стартует корректно и retry / rate-limit / circuit-breaker продолжают работать.
 
+## 🔑 Токены: дефолтный и на каждый запрос
+
+SDK поддерживает оба способа авторизации одновременно: дефолтный токен из конфигурации остаётся основным, а токен конкретного запроса переопределяет его только для этого вызова.
+
+Правило выбора токена (по убыванию приоритета): **явный токен вызова → токен текущего запроса (скоуп) → дефолтный токен** (`platforms.t-bank.token` или бин `TinkoffTokenProvider`).
+
+За него отвечает пакет `is.toxic.tbank.sdk.auth`:
+
+| Класс | Назначение |
+|---|---|
+| `TinkoffRequestTokens` | токен текущего запроса: `use(token)` (try-with-resources), `call(token, …)`, `run(token, …)`, `currentToken()`, `clear()` |
+| `TinkoffTokenProvider` | функциональный интерфейс источника дефолтного токена; собственный бин переопределяет `platforms.t-bank.token` |
+| `TinkoffTokenResolver` | единое правило выбора токена для REST и gRPC; можно переопределить своим бином |
+| `TinkoffRestApiClientFactory` | `ApiClient` под нужный токен: `apiClient(token)`, `apiClient(provider)`, `defaultApiClient()`, `withToken(token, action)` |
+| `TinkoffGrpcTokens` | явный токен gRPC-вызова: `withToken(stub, token)`, `withToken(CallOptions, token)`, ключ `TOKEN_KEY` |
+| `TinkoffAuthorizationInterceptor` | глобальный gRPC-интерцептор: добавляет `authorization: Bearer <токен>` к каждому вызову |
+
+### REST — дефолтный токен (как раньше)
+
+Бины SDK внедряются и вызываются без изменений:
+
+    @Service
+    @RequiredArgsConstructor
+    public class UsersFacade {
+
+        private final UsersServiceApi usersServiceApi;
+
+        public List<V1Account> accounts() {
+            return usersServiceApi.usersServiceGetAccounts(new V1GetAccountsRequest()).getAccounts();
+        }
+    }
+
+`ApiClient` получает токен через резолвер (`apiClient.setBearerToken(tokenResolver::resolveToken)`), поэтому значение по умолчанию читается на каждый запрос, а не один раз при старте.
+
+### REST — токен на каждый запрос
+
+Одиночный вызов под своим токеном:
+
+    V1GetAccountsResponse response = TinkoffRequestTokens.call(accountToken, () ->
+            usersServiceApi.usersServiceGetAccounts(new V1GetAccountsRequest()));
+
+Блок вызовов под одним токеном (токен снимается автоматически):
+
+    try (TinkoffRequestTokens.Scope ignored = TinkoffRequestTokens.use(accountToken)) {
+        usersServiceApi.usersServiceGetAccounts(new V1GetAccountsRequest());
+        ordersServiceApi.ordersServiceGetOrders(new V1GetOrdersRequest());   // тот же токен
+    }
+
+Клиент, жёстко привязанный к токену (удобно для пулов потоков, очередей и асинхронных задач):
+
+    @Service
+    @RequiredArgsConstructor
+    public class AccountApiFactory {
+
+        private final TinkoffRestApiClientFactory apiClients;
+
+        public OperationsServiceApi apiFor(String token) {
+            return new OperationsServiceApi(apiClients.apiClient(token));
+        }
+    }
+
+Клиент с обновляемым токеном (Vault, OAuth2, ротация) — токен читается перед каждым запросом:
+
+    ApiClient rotating = apiClients.apiClient(tokenStore::current);
+
+Одиночный запрос временным токеном без хранения клиента:
+
+    PortfolioResponse portfolio = apiClients.withToken(temporaryToken, client ->
+            new OperationsServiceApi(client).operationsServiceGetPortfolio(request));
+
+### gRPC — токен на каждый запрос
+
+Явный токен одного вызова (работает со всеми четырьмя типами стабов):
+
+    BondsResponse bonds = TinkoffGrpcTokens
+            .withToken(instrumentsStub, accountToken)
+            .bonds(InstrumentsRequest.getDefaultInstance());
+
+Блок вызовов под одним токеном — обычные бины-стабы следуют скоупу:
+
+    try (TinkoffRequestTokens.Scope ignored = TinkoffRequestTokens.use(accountToken)) {
+        instrumentsStub.bonds(InstrumentsRequest.getDefaultInstance());
+        marketDataStub.candles(candlesRequest);   // тот же токен
+    }
+
+Явный токен вызова важнее скоупа: стаб,obtенный из `TinkoffGrpcTokens.withToken(...)`, внутри чужого скоупа отправит свой токен.
+
+### Свойства авторизации
+
+| Свойство | Тип | По умолчанию | Назначение |
+|---|---|---|---|
+| `platforms.t-bank.token` | `String` | — (обязательно) | дефолтный Bearer-токен |
+| `platforms.t-bank.grpc.auth-enabled` | `boolean` | `true` | автоматически добавлять `authorization` к gRPC-вызовам |
+
+При `platforms.t-bank.grpc.auth-enabled=false` интерцептор не регистрируется (заголовок можно ставить самостоятельно, например через `CallCredentials`); REST-авторизация и скоупы токенов продолжают работать.
+
+### Динамический дефолтный токен
+
+Собственный бин `TinkoffTokenProvider` заменяет `platforms.t-bank.token` как источник значения по умолчанию:
+
+    @Bean
+    public TinkoffTokenProvider rotatingToken(TokenStore store) {
+        return store::current;
+    }
+
+Собственный бин `TinkoffTokenResolver` полностью подменяет правило выбора токена.
+
+### Гарантии и ограничения
+
+- Приоритет токена: вызов → скоуп → дефолт; вложенные скоупы работают как стек, после `close()` прежнее значение восстанавливается.
+- Скоуп привязан к текущему потоку. Для асинхронных колбэков, стримов и реактивных цепочек передавайте токен явно: `TinkoffGrpcTokens.withToken`, `apiClient(token)`, `withToken(...)`.
+- Пустой или пробельный токен приводит к `IllegalArgumentException` (`scoped token must be configured (non-blank)`, `platforms.t-bank.token must be configured (non-blank)`) — запрос без `Authorization` не уходит.
+- Значение токена не попадает в `toString()` бинов и в тексты ошибок.
+- Если приложение само проставило `authorization` в gRPC-метаданных, интерцептор не перезаписывает этот заголовок.
+
 ## 💡 Примеры использования
 
 ### gRPC — блокирующий клиент

@@ -36,7 +36,6 @@ configurations {
 dependencies {
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
-    // Генерирует spring-configuration-metadata.json для @ConfigurationProperties SDK
     annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
 
     api(libs.jakarta.annotation.api)

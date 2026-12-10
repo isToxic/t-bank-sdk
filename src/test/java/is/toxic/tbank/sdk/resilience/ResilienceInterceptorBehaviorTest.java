@@ -78,7 +78,7 @@ class ResilienceInterceptorBehaviorTest {
         RecordingExecution execution = new RecordingExecution();
         try (ClientHttpResponse ignored = interceptor.intercept(
                 request("/tinkoff/invest/instruments"), new byte[0], execution)) {
-            // first permit is consumed by the call above
+            // первый permit израсходован вызовом выше
         }
 
         assertThatThrownBy(() -> interceptor.intercept(
@@ -213,7 +213,7 @@ class ResilienceInterceptorBehaviorTest {
 
         @Override
         public void close() {
-            // nothing to release
+            // освобождать нечего
         }
     }
 }

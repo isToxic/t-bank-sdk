@@ -106,6 +106,13 @@ public class TinkoffProperties {
     private String token;
 
     /**
+     * Настройки gRPC-составляющей SDK: {@code platforms.t-bank.grpc.*}.
+     */
+    @Getter
+    @Setter
+    private Grpc grpc = new Grpc();
+
+    /**
      * Создаёт свойства с собственным адресом сервиса.
      *
      * <p>Значение {@code url} применяется как есть (см. {@link TinkoffUrl}); пустое значение
@@ -247,6 +254,22 @@ public class TinkoffProperties {
     private String resolveUrl() {
         String normalized = TinkoffUrl.normalize(url, URL_PROPERTY);
         return (normalized != null) ? normalized : resolvedMode().restBaseUrl();
+    }
+
+    /**
+     * Вложенные свойства gRPC-транспорта: {@code platforms.t-bank.grpc.*}.
+     */
+    public static class Grpc {
+
+        /**
+         * Добавлять ли Bearer-заголовок ко всем gRPC-вызовам SDK. Значение по умолчанию —
+         * {@code true}: интерцептор {@code TinkoffAuthorizationInterceptor} настраивается
+         * автоматически. Значение {@code false} отключает его, если авторизацию gRPC берёт
+         * на себя приложение (собственный интерцептор или {@code CallCredentials}).
+         */
+        @Getter
+        @Setter
+        private boolean authEnabled = true;
     }
 
     /**

@@ -1,3 +1,4 @@
+is.toxic.tbank.sdk.auth.TinkoffAuthConfig
 is.toxic.tbank.sdk.rest.TinkoffApiConfig
 is.toxic.tbank.sdk.rest.TinkoffRestClientConfig
 is.toxic.tbank.sdk.resilience.TinkoffResilience4jConfig
